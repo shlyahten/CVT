@@ -7,6 +7,7 @@ import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.compose.runtime.Immutable
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -24,6 +25,7 @@ import ru.shlyahten.cvt.CvtOverlayService
 import ru.shlyahten.cvt.R
 import ru.shlyahten.cvt.data.AppSettings
 
+@Immutable
 data class DiscoveredBluetoothDevice(
     val device: BluetoothDevice,
     val name: String?,
@@ -32,6 +34,7 @@ data class DiscoveredBluetoothDevice(
     val isBonded: Boolean = false,
 )
 
+@Immutable
 data class UiState(
     val hasConnectPermission: Boolean = Build.VERSION.SDK_INT < 31,
     val bondedDevices: List<BluetoothDevice> = emptyList(),

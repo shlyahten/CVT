@@ -19,19 +19,16 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import ru.shlyahten.cvt.data.AppSettings
-import ru.shlyahten.cvt.ui.PermissionsScreen
-import ru.shlyahten.cvt.ui.PermissionsState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -44,10 +41,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -55,9 +51,10 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -72,8 +69,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -87,20 +87,24 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import java.util.Locale
+import kotlin.math.abs
+import ru.shlyahten.cvt.data.AppSettings
 import ru.shlyahten.cvt.ui.CvtTempFormula
 import ru.shlyahten.cvt.ui.MainViewModel
+import ru.shlyahten.cvt.ui.PermissionsScreen
+import ru.shlyahten.cvt.ui.PermissionsState
+import ru.shlyahten.cvt.ui.UiState
 import ru.shlyahten.cvt.ui.theme.AutoAmber
-import ru.shlyahten.cvt.ui.theme.AutoBackground
-import ru.shlyahten.cvt.ui.theme.AutoBorder
 import ru.shlyahten.cvt.ui.theme.AutoCyan
 import ru.shlyahten.cvt.ui.theme.AutoEmerald
 import ru.shlyahten.cvt.ui.theme.AutoRed
-import ru.shlyahten.cvt.ui.theme.AutoSurface
-import ru.shlyahten.cvt.ui.theme.AutoSurfaceCard
-import ru.shlyahten.cvt.ui.theme.AutoTextPrimary
-import ru.shlyahten.cvt.ui.theme.AutoTextSecondary
 import ru.shlyahten.cvt.ui.theme.CVTTheme
+
+private val MANUAL_MAC_REGEX = Regex("^([0-9A-Fa-f]{2}[:-]){5}([0-9A-Fa-f]{2})$")
+private val OVERLAY_SCALE_PRESETS = listOf(0.75f to "75%", 1.0f to "100%", 1.25f to "125%", 1.5f to "150%")
 
 class MainActivity : ComponentActivity() {
     private lateinit var vm: MainViewModel
@@ -292,7 +296,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 fun MainScreen(
     modifier: Modifier = Modifier,
     requestBtPermission: () -> Unit = {},
@@ -302,38 +306,37 @@ fun MainScreen(
     vm: MainViewModel = viewModel(),
 ) {
     val ctx = LocalContext.current
-    val state by vm.state.collectAsState()
+    val state by vm.state.collectAsStateWithLifecycle()
+    val colors = MaterialTheme.colorScheme
 
     Scaffold(
-        modifier = modifier.background(AutoBackground),
-        containerColor = AutoBackground,
+        modifier = modifier.background(colors.background),
+        containerColor = colors.background,
         topBar = {
             TopAppBar(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            stringResource(R.string.screen_main_top_bar_title),
-                            fontWeight = FontWeight.Bold,
-                            color = AutoTextPrimary,
+                            text = stringResource(R.string.screen_main_top_bar_title),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = colors.onSurface,
                         )
                         Spacer(modifier = Modifier.width(12.dp))
-                        // Service indicator badge
                         val (badgeColor, badgeText) = when {
                             state.isDemoMode -> AutoCyan to stringResource(R.string.badge_demo_mode)
                             state.isServiceRunning -> AutoEmerald to stringResource(R.string.badge_service_running)
-                            else -> AutoTextSecondary to stringResource(R.string.badge_stopped)
+                            else -> colors.onSurfaceVariant to stringResource(R.string.badge_stopped)
                         }
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(badgeColor.copy(alpha = 0.2f))
-                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                                .clip(CircleShape)
+                                .background(badgeColor.copy(alpha = 0.18f))
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                badgeText,
+                                text = badgeText,
                                 color = badgeColor,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.labelSmall,
                             )
                         }
                     }
@@ -341,19 +344,20 @@ fun MainScreen(
                 actions = {
                     OutlinedButton(
                         onClick = onOpenPermissions,
-                        shape = RoundedCornerShape(8.dp),
+                        shapes = ButtonDefaults.shapes(),
+                        border = BorderStroke(1.dp, colors.outline),
                         modifier = Modifier.padding(end = 8.dp)
                     ) {
                         Text(
-                            stringResource(R.string.permissions_topbar_button),
-                            color = AutoCyan,
-                            fontSize = 12.sp,
+                            text = stringResource(R.string.permissions_topbar_button),
+                            color = colors.primary,
+                            style = MaterialTheme.typography.labelMedium,
                         )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = AutoSurface,
-                    titleContentColor = AutoTextPrimary,
+                    containerColor = colors.surfaceContainerLow,
+                    titleContentColor = colors.onSurface,
                 )
             )
         },
@@ -367,12 +371,10 @@ fun MainScreen(
             val isLandscape = maxWidth >= 600.dp
 
             if (isLandscape) {
-                // Two-column layout for Teyes landscape screen
                 Row(
                     modifier = Modifier.fillMaxSize(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    // Left Column: Live Gauge and Quick Actions
                     Column(
                         modifier = Modifier
                             .weight(1f)
@@ -387,7 +389,6 @@ fun MainScreen(
                         )
                     }
 
-                    // Right Column: Controls, Settings & Log
                     Column(
                         modifier = Modifier
                             .weight(1f)
@@ -405,7 +406,6 @@ fun MainScreen(
                     }
                 }
             } else {
-                // Single column layout for portrait
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -431,25 +431,28 @@ fun MainScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun TemperatureDashboardCard(
-    state: ru.shlyahten.cvt.ui.UiState,
+    state: UiState,
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = MaterialTheme.colorScheme
     val temp = state.cvtTempC
     val formula = state.cvtTempFormula
 
     val zoneColor by animateColorAsState(
         targetValue = when {
-            temp == null -> AutoTextSecondary
+            temp == null -> colors.onSurfaceVariant
             formula == CvtTempFormula.RawCount -> AutoCyan
             temp < 50.0 -> AutoCyan
             temp in 50.0..89.9 -> AutoEmerald
             temp in 90.0..99.9 -> AutoAmber
             else -> AutoRed
         },
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "zoneColor"
     )
 
@@ -464,18 +467,17 @@ private fun TemperatureDashboardCard(
 
     Card(
         modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = AutoSurface),
-        shape = RoundedCornerShape(16.dp),
-        border = androidx.compose.foundation.BorderStroke(1.5.dp, zoneColor.copy(alpha = 0.6f))
+        colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer),
+        shape = MaterialTheme.shapes.extraLarge,
+        border = BorderStroke(1.5.dp, zoneColor.copy(alpha = 0.55f))
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(16.dp),
+                .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Header / Zone badge
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -483,30 +485,27 @@ private fun TemperatureDashboardCard(
             ) {
                 Text(
                     text = stringResource(R.string.screen_main_cvt_fluid_temp_header),
-                    color = AutoTextSecondary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    color = colors.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelMedium,
                     letterSpacing = 1.sp
                 )
 
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(zoneColor.copy(alpha = 0.2f))
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .clip(CircleShape)
+                        .background(zoneColor.copy(alpha = 0.18f))
+                        .padding(horizontal = 12.dp, vertical = 5.dp)
                 ) {
                     Text(
                         text = zoneLabel,
                         color = zoneColor,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
+                        style = MaterialTheme.typography.labelSmall,
                     )
                 }
             }
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Main Digital Readout
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
@@ -514,7 +513,7 @@ private fun TemperatureDashboardCard(
                 val tempText = when {
                     temp == null -> "--.-"
                     formula == CvtTempFormula.RawCount -> "${temp.toInt()}"
-                    else -> String.format(java.util.Locale.US, "%.1f", temp)
+                    else -> String.format(Locale.US, "%.1f", temp)
                 }
 
                 Row(
@@ -524,16 +523,13 @@ private fun TemperatureDashboardCard(
                     Text(
                         text = tempText,
                         color = zoneColor,
-                        fontSize = 68.sp,
-                        fontWeight = FontWeight.Black,
-                        fontFamily = FontFamily.SansSerif
+                        style = MaterialTheme.typography.displayLarge,
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = if (formula == CvtTempFormula.RawCount) "cnt" else "°C",
-                        color = AutoTextSecondary,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold,
+                        color = colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.headlineSmall,
                         modifier = Modifier.padding(bottom = 12.dp)
                     )
                 }
@@ -541,20 +537,29 @@ private fun TemperatureDashboardCard(
                 state.cvtTempCount?.let { count ->
                     Text(
                         text = stringResource(R.string.screen_main_raw_count_display, count),
-                        color = AutoTextSecondary,
-                        fontSize = 13.sp,
+                        color = colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall,
                         fontFamily = FontFamily.Monospace
                     )
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
-                // Connection status line
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center
                 ) {
-                    val statusDotColor = if (state.isDemoMode) AutoCyan else if (state.isConnected) AutoEmerald else if (state.isServiceRunning) AutoAmber else AutoTextSecondary
+                    val targetDotColor = when {
+                        state.isDemoMode -> AutoCyan
+                        state.isConnected -> AutoEmerald
+                        state.isServiceRunning -> AutoAmber
+                        else -> colors.onSurfaceVariant
+                    }
+                    val statusDotColor by animateColorAsState(
+                        targetValue = targetDotColor,
+                        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                        label = "statusDotColor"
+                    )
                     Box(
                         modifier = Modifier
                             .size(10.dp)
@@ -563,31 +568,32 @@ private fun TemperatureDashboardCard(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = if (state.status.isBlank() || state.status.equals("Idle", ignoreCase = true)) stringResource(R.string.status_idle) else state.status,
-                        color = AutoTextPrimary,
-                        fontSize = 14.sp,
+                        text = if (state.status.isBlank() || state.status.equals("Idle", ignoreCase = true)) {
+                            stringResource(R.string.status_idle)
+                        } else {
+                            state.status
+                        },
+                        color = colors.onSurface,
+                        style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium
                     )
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
-                // Connection metrics: Latency & Errors
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(AutoSurfaceCard.copy(alpha = 0.7f))
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                        .clip(CircleShape)
+                        .background(colors.surfaceContainerHigh)
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Latency / Задержка
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = "${stringResource(R.string.screen_main_conn_latency_label)}: ",
-                            color = AutoTextSecondary,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium
+                            color = colors.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelMedium,
                         )
                         val latencyText = when {
                             state.connectionLatencyMs != null -> "${state.connectionLatencyMs} ${stringResource(R.string.screen_main_conn_latency_unit)}"
@@ -600,30 +606,28 @@ private fun TemperatureDashboardCard(
                                 if (lat < 100) AutoEmerald else if (lat < 300) AutoAmber else AutoRed
                             }
                             state.isDemoMode -> AutoCyan
-                            else -> AutoTextSecondary
+                            else -> colors.onSurfaceVariant
                         }
                         Text(
                             text = latencyText,
                             color = latencyColor,
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.Monospace
                         )
                     }
 
-                    // Errors / Ошибки
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = "${stringResource(R.string.screen_main_conn_errors_label)}: ",
-                            color = AutoTextSecondary,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium
+                            color = colors.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelMedium,
                         )
                         val errColor = if (state.errorCount > 0) AutoRed else AutoEmerald
                         Text(
                             text = "${state.errorCount}",
                             color = errColor,
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.Monospace
                         )
@@ -634,8 +638,8 @@ private fun TemperatureDashboardCard(
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = stringResource(R.string.screen_main_conn_last_error_label, state.lastError),
-                        color = AutoRed,
-                        fontSize = 11.sp,
+                        color = colors.error,
+                        style = MaterialTheme.typography.bodySmall,
                         fontFamily = FontFamily.Monospace,
                         maxLines = 2
                     )
@@ -644,7 +648,6 @@ private fun TemperatureDashboardCard(
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            // Control Buttons
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -652,33 +655,41 @@ private fun TemperatureDashboardCard(
                 if (!state.isServiceRunning) {
                     Button(
                         onClick = onConnect,
+                        shapes = ButtonDefaults.shapes(),
                         modifier = Modifier
                             .weight(1f)
-                            .height(52.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = AutoCyan),
-                        shape = RoundedCornerShape(12.dp)
+                            .height(56.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.primary,
+                            contentColor = colors.onPrimary,
+                        ),
                     ) {
                         Text(
                             text = stringResource(R.string.screen_main_button_start_monitor),
+                            style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
-                            color = Color.Black
                         )
                     }
                 } else {
                     Button(
                         onClick = onDisconnect,
+                        shapes = ButtonDefaults.shapes(),
                         modifier = Modifier
                             .weight(1f)
-                            .height(52.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = AutoRed),
-                        shape = RoundedCornerShape(12.dp)
+                            .height(56.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.error,
+                            contentColor = colors.onError,
+                        ),
                     ) {
                         Text(
-                            text = if (state.isDemoMode) stringResource(R.string.screen_main_button_stop_demo) else stringResource(R.string.screen_main_button_stop_monitor),
+                            text = if (state.isDemoMode) {
+                                stringResource(R.string.screen_main_button_stop_demo)
+                            } else {
+                                stringResource(R.string.screen_main_button_stop_monitor)
+                            },
+                            style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
-                            color = Color.White
                         )
                     }
                 }
@@ -687,15 +698,61 @@ private fun TemperatureDashboardCard(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ExpressiveSettingSwitchRow(
+    title: String,
+    description: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(
+                text = title,
+                color = colors.onSurface,
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                text = description,
+                color = colors.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = colors.onPrimary,
+                checkedTrackColor = accentColor,
+                uncheckedThumbColor = colors.onSurfaceVariant,
+                uncheckedTrackColor = colors.surfaceContainerHighest,
+                uncheckedBorderColor = colors.outline,
+            )
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ControlsAndSettingsSection(
-    state: ru.shlyahten.cvt.ui.UiState,
+    state: UiState,
     vm: MainViewModel,
     requestBtPermission: () -> Unit,
     requestEnableBluetooth: () -> Unit,
     requestOverlayPermission: () -> Unit
 ) {
     val ctx = LocalContext.current
+    val colors = MaterialTheme.colorScheme
+    val spatialSpec = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntSize>()
+    val fadeSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+
     var isDeviceSectionCollapsed by rememberSaveable { mutableStateOf(state.isConnected) }
 
     LaunchedEffect(state.isConnected) {
@@ -704,39 +761,39 @@ private fun ControlsAndSettingsSection(
         }
     }
 
-    // Bluetooth disabled card if Bluetooth 2 is turned off
     if (!state.isBluetoothEnabled) {
         Card(
-            colors = CardDefaults.cardColors(containerColor = AutoSurfaceCard),
-            shape = RoundedCornerShape(12.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, AutoRed)
+            colors = CardDefaults.cardColors(containerColor = colors.errorContainer.copy(alpha = 0.45f)),
+            shape = MaterialTheme.shapes.large,
+            border = BorderStroke(1.dp, colors.error)
         ) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
                             .size(10.dp)
                             .clip(CircleShape)
-                            .background(AutoRed)
+                            .background(colors.error)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        stringResource(R.string.screen_main_bt_disabled_title),
-                        fontWeight = FontWeight.Bold,
-                        color = AutoRed,
-                        fontSize = 14.sp
+                        text = stringResource(R.string.screen_main_bt_disabled_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.error,
                     )
                 }
                 Text(
-                    stringResource(R.string.screen_main_bt_disabled_desc),
-                    color = AutoTextSecondary,
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp
+                    text = stringResource(R.string.screen_main_bt_disabled_desc),
+                    color = colors.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
                 )
                 Button(
                     onClick = requestEnableBluetooth,
-                    colors = ButtonDefaults.buttonColors(containerColor = AutoCyan),
-                    shape = RoundedCornerShape(8.dp)
+                    shapes = ButtonDefaults.shapes(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.primary,
+                        contentColor = colors.onPrimary,
+                    ),
                 ) {
                     Text(
                         text = if (state.isBluetoothEnabling) {
@@ -744,32 +801,37 @@ private fun ControlsAndSettingsSection(
                         } else {
                             stringResource(R.string.screen_main_button_enable_bt)
                         },
-                        color = Color.Black,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp
+                        style = MaterialTheme.typography.labelLarge,
                     )
                 }
             }
         }
     }
 
-    // Bluetooth permission card if needed
     if (Build.VERSION.SDK_INT >= 31 && !state.hasConnectPermission) {
         Card(
-            colors = CardDefaults.cardColors(containerColor = AutoSurfaceCard),
-            shape = RoundedCornerShape(12.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, AutoAmber)
+            colors = CardDefaults.cardColors(containerColor = colors.tertiaryContainer.copy(alpha = 0.4f)),
+            shape = MaterialTheme.shapes.large,
+            border = BorderStroke(1.dp, colors.tertiary)
         ) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    stringResource(R.string.screen_main_permission_message),
-                    color = AutoTextPrimary
+                    text = stringResource(R.string.screen_main_permission_message),
+                    color = colors.onSurface,
+                    style = MaterialTheme.typography.bodyMedium,
                 )
                 Button(
                     onClick = requestBtPermission,
-                    colors = ButtonDefaults.buttonColors(containerColor = AutoAmber)
+                    shapes = ButtonDefaults.shapes(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.tertiary,
+                        contentColor = colors.onTertiary,
+                    ),
                 ) {
-                    Text(stringResource(R.string.screen_main_permission_button), color = Color.Black)
+                    Text(
+                        text = stringResource(R.string.screen_main_permission_button),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
                 }
             }
         }
@@ -789,18 +851,16 @@ private fun ControlsAndSettingsSection(
             title = {
                 Text(
                     text = stringResource(R.string.screen_main_dialog_mac_title),
-                    fontWeight = FontWeight.Bold,
-                    color = AutoTextPrimary,
-                    fontSize = 18.sp
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colors.onSurface,
                 )
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         text = stringResource(R.string.screen_main_dialog_mac_desc),
-                        color = AutoTextSecondary,
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp
+                        color = colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall,
                     )
                     OutlinedTextField(
                         value = manualMacInput,
@@ -812,10 +872,11 @@ private fun ControlsAndSettingsSection(
                         placeholder = { Text("00:1D:A5:68:98:8B") },
                         isError = manualMacError,
                         supportingText = if (manualMacError) {
-                            { Text(stringResource(R.string.screen_main_dialog_mac_error), color = AutoRed) }
+                            { Text(stringResource(R.string.screen_main_dialog_mac_error), color = colors.error) }
                         } else null,
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.medium,
                     )
                     OutlinedTextField(
                         value = manualNameInput,
@@ -823,7 +884,8 @@ private fun ControlsAndSettingsSection(
                         label = { Text(stringResource(R.string.screen_main_dialog_mac_name_label)) },
                         placeholder = { Text("OBDII") },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.medium,
                     )
                 }
             },
@@ -831,8 +893,7 @@ private fun ControlsAndSettingsSection(
                 Button(
                     onClick = {
                         val mac = manualMacInput.trim()
-                        val macRegex = Regex("^([0-9A-Fa-f]{2}[:-]){5}([0-9A-Fa-f]{2})$")
-                        if (macRegex.matches(mac)) {
+                        if (MANUAL_MAC_REGEX.matches(mac)) {
                             vm.addManualDevice(ctx, mac, manualNameInput.takeIf { it.isNotBlank() })
                             showManualMacDialog = false
                             manualMacError = false
@@ -842,31 +903,41 @@ private fun ControlsAndSettingsSection(
                             manualMacError = true
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = AutoCyan)
+                    shapes = ButtonDefaults.shapes(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.primary,
+                        contentColor = colors.onPrimary,
+                    ),
                 ) {
-                    Text(stringResource(R.string.screen_main_dialog_mac_add), color = Color.Black, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = stringResource(R.string.screen_main_dialog_mac_add),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
                 }
             },
             dismissButton = {
-                TextButton(onClick = {
-                    showManualMacDialog = false
-                    manualMacError = false
-                }) {
-                    Text(stringResource(R.string.screen_main_dialog_mac_cancel), color = AutoTextSecondary)
+                TextButton(
+                    onClick = {
+                        showManualMacDialog = false
+                        manualMacError = false
+                    },
+                    shapes = ButtonDefaults.shapes(),
+                ) {
+                    Text(stringResource(R.string.screen_main_dialog_mac_cancel), color = colors.onSurfaceVariant)
                 }
             },
-            containerColor = AutoSurfaceCard,
-            shape = RoundedCornerShape(16.dp)
+            containerColor = colors.surfaceContainerHigh,
+            shape = MaterialTheme.shapes.extraLarge,
         )
     }
 
     // OBD Adapter Selection (Collapsible after connection)
     Card(
-        colors = CardDefaults.cardColors(containerColor = AutoSurface),
-        shape = RoundedCornerShape(14.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, AutoBorder)
+        colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer),
+        shape = MaterialTheme.shapes.large,
+        border = BorderStroke(1.dp, colors.outlineVariant)
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -875,7 +946,7 @@ private fun ControlsAndSettingsSection(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(MaterialTheme.shapes.small)
                         .clickable { isDeviceSectionCollapsed = !isDeviceSectionCollapsed }
                         .padding(vertical = 4.dp)
                 ) {
@@ -889,10 +960,9 @@ private fun ControlsAndSettingsSection(
                         Spacer(modifier = Modifier.width(8.dp))
                     }
                     Text(
-                        stringResource(R.string.screen_main_device_title),
+                        text = stringResource(R.string.screen_main_device_title),
                         style = MaterialTheme.typography.titleMedium,
-                        color = AutoTextPrimary,
-                        fontWeight = FontWeight.Bold
+                        color = colors.onSurface,
                     )
                 }
 
@@ -903,15 +973,21 @@ private fun ControlsAndSettingsSection(
                     if (!isDeviceSectionCollapsed) {
                         OutlinedButton(
                             onClick = { vm.refreshBondedDevices(ctx) },
-                            shape = RoundedCornerShape(8.dp)
+                            shapes = ButtonDefaults.shapes(),
+                            border = BorderStroke(1.dp, colors.outline),
                         ) {
-                            Text(stringResource(R.string.screen_main_button_refresh), color = AutoCyan, fontSize = 12.sp)
+                            Text(
+                                text = stringResource(R.string.screen_main_button_refresh),
+                                color = colors.primary,
+                                style = MaterialTheme.typography.labelMedium,
+                            )
                         }
                     }
 
                     OutlinedButton(
                         onClick = { isDeviceSectionCollapsed = !isDeviceSectionCollapsed },
-                        shape = RoundedCornerShape(8.dp)
+                        shapes = ButtonDefaults.shapes(),
+                        border = BorderStroke(1.dp, colors.outline),
                     ) {
                         val label = if (isDeviceSectionCollapsed) {
                             if (state.isConnected) stringResource(R.string.screen_main_device_button_change)
@@ -922,15 +998,18 @@ private fun ControlsAndSettingsSection(
                         val arrow = if (isDeviceSectionCollapsed) "▼" else "▲"
                         Text(
                             text = "$label $arrow",
-                            color = AutoCyan,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium
+                            color = colors.primary,
+                            style = MaterialTheme.typography.labelMedium,
                         )
                     }
                 }
             }
 
-            AnimatedVisibility(visible = isDeviceSectionCollapsed) {
+            AnimatedVisibility(
+                visible = isDeviceSectionCollapsed,
+                enter = expandVertically(spatialSpec) + fadeIn(fadeSpec),
+                exit = shrinkVertically(spatialSpec) + fadeOut(fadeSpec),
+            ) {
                 val selectedDevice = state.bondedDevices.find { it.address == state.selectedDeviceAddress }
                 val customDev = state.customDevices.find { it.first.equals(state.selectedDeviceAddress, ignoreCase = true) }
                 val devDefault = stringResource(R.string.device_default_name)
@@ -944,199 +1023,212 @@ private fun ControlsAndSettingsSection(
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(MaterialTheme.shapes.small)
                         .clickable { isDeviceSectionCollapsed = false },
-                    color = AutoSurfaceCard.copy(alpha = 0.5f),
-                    shape = RoundedCornerShape(8.dp)
+                    color = colors.surfaceContainerHigh,
+                    shape = MaterialTheme.shapes.small,
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
                             text = if (devAddr.isNotBlank()) "$prefix $devName ($devAddr)" else stringResource(R.string.screen_main_no_paired_devices),
-                            color = if (state.isConnected) AutoEmerald else AutoTextPrimary,
-                            fontSize = 13.sp,
+                            color = if (state.isConnected) AutoEmerald else colors.onSurface,
+                            style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium
                         )
                     }
                 }
             }
 
-            AnimatedVisibility(visible = !isDeviceSectionCollapsed) {
+            AnimatedVisibility(
+                visible = !isDeviceSectionCollapsed,
+                enter = expandVertically(spatialSpec) + fadeIn(fadeSpec),
+                exit = shrinkVertically(spatialSpec) + fadeOut(fadeSpec),
+            ) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        // Quick Action Buttons: Scan, Enter MAC, System BT Settings
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                if (state.isScanning) vm.stopDiscovery(ctx) else vm.startDiscovery(ctx)
+                            },
+                            shapes = ButtonDefaults.shapes(),
+                            modifier = Modifier.weight(1f),
+                            border = BorderStroke(1.dp, if (state.isScanning) colors.tertiary else colors.outline),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = if (state.isScanning) colors.tertiaryContainer.copy(alpha = 0.35f) else Color.Transparent
+                            )
                         ) {
-                            OutlinedButton(
-                                onClick = {
-                                    if (state.isScanning) {
-                                        vm.stopDiscovery(ctx)
-                                    } else {
-                                        vm.startDiscovery(ctx)
-                                    }
+                            Text(
+                                text = if (state.isScanning) {
+                                    stringResource(R.string.screen_main_button_scanning)
+                                } else {
+                                    stringResource(R.string.screen_main_button_scan)
                                 },
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(8.dp),
-                                colors = ButtonDefaults.outlinedButtonColors(
-                                    containerColor = if (state.isScanning) AutoAmber.copy(alpha = 0.15f) else Color.Transparent
-                                )
-                            ) {
-                                Text(
-                                    text = if (state.isScanning) stringResource(R.string.screen_main_button_scanning) else stringResource(R.string.screen_main_button_scan),
-                                    color = if (state.isScanning) AutoAmber else AutoCyan,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            }
-
-                            OutlinedButton(
-                                onClick = { showManualMacDialog = true },
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(8.dp)
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.screen_main_button_add_mac),
-                                    color = AutoCyan,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            }
-
-                            OutlinedButton(
-                                onClick = {
-                                    runCatching {
-                                        val intent = Intent(Settings.ACTION_BLUETOOTH_SETTINGS).apply {
-                                            flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                                        }
-                                        ctx.startActivity(intent)
-                                    }
-                                },
-                                shape = RoundedCornerShape(8.dp)
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.screen_main_button_bt_settings),
-                                    color = AutoTextSecondary,
-                                    fontSize = 12.sp
-                                )
-                            }
+                                color = if (state.isScanning) colors.tertiary else colors.primary,
+                                style = MaterialTheme.typography.labelMedium,
+                            )
                         }
 
-                        // Saved & Paired Devices Chips
-                        if (state.bondedDevices.isEmpty()) {
+                        OutlinedButton(
+                            onClick = { showManualMacDialog = true },
+                            shapes = ButtonDefaults.shapes(),
+                            modifier = Modifier.weight(1f),
+                            border = BorderStroke(1.dp, colors.outline),
+                        ) {
                             Text(
-                                stringResource(R.string.screen_main_no_paired_devices),
-                                color = AutoTextSecondary,
-                                fontSize = 13.sp
+                                text = stringResource(R.string.screen_main_button_add_mac),
+                                color = colors.primary,
+                                style = MaterialTheme.typography.labelMedium,
                             )
-                        } else {
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                state.bondedDevices.forEach { dev ->
-                                    val selected = dev.address == state.selectedDeviceAddress
-                                    val customDev = state.customDevices.find { it.first.equals(dev.address, ignoreCase = true) }
-                                    val devDefault = stringResource(R.string.device_default_name)
-                                    val displayName = dev.name ?: customDev?.second ?: devDefault
-                                    val isCustom = customDev != null
+                        }
 
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        FilterChip(
-                                            selected = selected,
-                                            onClick = { vm.selectDevice(dev.address) },
-                                            label = {
-                                                Text(
-                                                    "$displayName (${dev.address})${if (isCustom) " ★" else ""}",
-                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
-                                                )
-                                            },
-                                            colors = FilterChipDefaults.filterChipColors(
-                                                selectedContainerColor = AutoCyan,
-                                                selectedLabelColor = Color.Black,
-                                                containerColor = AutoSurfaceCard,
-                                                labelColor = AutoTextPrimary
-                                            ),
-                                            modifier = Modifier.weight(1f)
-                                        )
+                        OutlinedButton(
+                            onClick = {
+                                runCatching {
+                                    val intent = Intent(Settings.ACTION_BLUETOOTH_SETTINGS).apply {
+                                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                                    }
+                                    ctx.startActivity(intent)
+                                }
+                            },
+                            shapes = ButtonDefaults.shapes(),
+                            border = BorderStroke(1.dp, colors.outline),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.screen_main_button_bt_settings),
+                                color = colors.onSurfaceVariant,
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
+                    }
 
-                                        if (isCustom) {
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            TextButton(
-                                                onClick = { vm.removeCustomDevice(ctx, dev.address) },
-                                            ) {
-                                                Text("✕", color = AutoTextSecondary, fontSize = 13.sp)
-                                            }
+                    if (state.isScanning) {
+                        LinearWavyProgressIndicator(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = colors.primary,
+                            trackColor = colors.surfaceContainerHighest,
+                        )
+                    }
+
+                    if (state.bondedDevices.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.screen_main_no_paired_devices),
+                            color = colors.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            state.bondedDevices.forEach { dev ->
+                                val selected = dev.address == state.selectedDeviceAddress
+                                val customDev = state.customDevices.find { it.first.equals(dev.address, ignoreCase = true) }
+                                val devDefault = stringResource(R.string.device_default_name)
+                                val displayName = dev.name ?: customDev?.second ?: devDefault
+                                val isCustom = customDev != null
+
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = { vm.selectDevice(dev.address) },
+                                        shape = MaterialTheme.shapes.small,
+                                        label = {
+                                            Text(
+                                                text = "$displayName (${dev.address})${if (isCustom) " ★" else ""}",
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                                            )
+                                        },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = colors.primary,
+                                            selectedLabelColor = colors.onPrimary,
+                                            containerColor = colors.surfaceContainerHigh,
+                                            labelColor = colors.onSurface,
+                                        ),
+                                        modifier = Modifier.weight(1f)
+                                    )
+
+                                    if (isCustom) {
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        TextButton(
+                                            onClick = { vm.removeCustomDevice(ctx, dev.address) },
+                                            shapes = ButtonDefaults.shapes(),
+                                        ) {
+                                            Text("✕", color = colors.onSurfaceVariant, fontSize = 13.sp)
                                         }
                                     }
                                 }
                             }
                         }
+                    }
 
-                        // Discovered Devices list during Bluetooth scan
-                        if (state.discoveredDevices.isNotEmpty()) {
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = stringResource(R.string.screen_main_discovered_devices_title),
-                                color = AutoCyan,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                    if (state.discoveredDevices.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = stringResource(R.string.screen_main_discovered_devices_title),
+                            color = colors.primary,
+                            style = MaterialTheme.typography.titleSmall,
+                        )
 
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                state.discoveredDevices.forEach { disc ->
-                                    val isAlreadySelected = disc.address == state.selectedDeviceAddress
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(AutoSurfaceCard)
-                                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = disc.name ?: stringResource(R.string.device_unknown_name),
-                                                color = AutoTextPrimary,
-                                                fontWeight = FontWeight.Medium,
-                                                fontSize = 13.sp
-                                            )
-                                            Text(
-                                                text = "${disc.address}${disc.rssi?.let { " ($it dBm)" } ?: ""}",
-                                                color = AutoTextSecondary,
-                                                fontSize = 11.sp
-                                            )
-                                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            state.discoveredDevices.forEach { disc ->
+                                val isAlreadySelected = disc.address == state.selectedDeviceAddress
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(MaterialTheme.shapes.small)
+                                        .background(colors.surfaceContainerHigh)
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = disc.name ?: stringResource(R.string.device_unknown_name),
+                                            color = colors.onSurface,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium,
+                                        )
+                                        Text(
+                                            text = "${disc.address}${disc.rssi?.let { " ($it dBm)" } ?: ""}",
+                                            color = colors.onSurfaceVariant,
+                                            style = MaterialTheme.typography.bodySmall,
+                                        )
+                                    }
 
-                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            if (!disc.isBonded) {
-                                                OutlinedButton(
-                                                    onClick = { vm.pairDevice(ctx, disc.device) },
-                                                    shape = RoundedCornerShape(6.dp)
-                                                ) {
-                                                    Text(stringResource(R.string.screen_main_pair_device_action), fontSize = 11.sp, color = AutoCyan)
-                                                }
-                                            }
-                                            Button(
-                                                onClick = {
-                                                    vm.addManualDevice(ctx, disc.address, disc.name)
-                                                },
-                                                colors = ButtonDefaults.buttonColors(containerColor = if (isAlreadySelected) AutoEmerald else AutoCyan),
-                                                shape = RoundedCornerShape(6.dp)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        if (!disc.isBonded) {
+                                            OutlinedButton(
+                                                onClick = { vm.pairDevice(ctx, disc.device) },
+                                                shapes = ButtonDefaults.shapes(),
                                             ) {
                                                 Text(
-                                                    text = if (isAlreadySelected) "✓" else stringResource(R.string.screen_main_device_select_action),
-                                                    color = Color.Black,
-                                                    fontSize = 11.sp,
-                                                    fontWeight = FontWeight.Bold
+                                                    text = stringResource(R.string.screen_main_pair_device_action),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = colors.primary,
                                                 )
                                             }
+                                        }
+                                        Button(
+                                            onClick = { vm.addManualDevice(ctx, disc.address, disc.name) },
+                                            shapes = ButtonDefaults.shapes(),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = if (isAlreadySelected) AutoEmerald else colors.primary,
+                                                contentColor = colors.onPrimary,
+                                            ),
+                                        ) {
+                                            Text(
+                                                text = if (isAlreadySelected) "✓" else stringResource(R.string.screen_main_device_select_action),
+                                                style = MaterialTheme.typography.labelSmall,
+                                            )
                                         }
                                     }
                                 }
@@ -1144,49 +1236,49 @@ private fun ControlsAndSettingsSection(
                         }
                     }
                 }
+            }
         }
     }
 
     // Formula Selection
     Card(
-        colors = CardDefaults.cardColors(containerColor = AutoSurface),
-        shape = RoundedCornerShape(14.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, AutoBorder)
+        colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer),
+        shape = MaterialTheme.shapes.large,
+        border = BorderStroke(1.dp, colors.outlineVariant)
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
-                stringResource(R.string.screen_main_cvt_temp_title),
+                text = stringResource(R.string.screen_main_cvt_temp_title),
                 style = MaterialTheme.typography.titleMedium,
-                color = AutoTextPrimary,
-                fontWeight = FontWeight.Bold
+                color = colors.onSurface,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val chipColors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = colors.secondary,
+                    selectedLabelColor = colors.onSecondary,
+                    containerColor = colors.surfaceContainerHigh,
+                    labelColor = colors.onSurface,
+                )
                 FilterChip(
                     selected = state.cvtTempFormula == CvtTempFormula.Temp1,
                     onClick = { vm.setFormula(CvtTempFormula.Temp1) },
                     label = { Text(stringResource(R.string.screen_main_cvt_temp_chip_1)) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = AutoEmerald,
-                        selectedLabelColor = Color.Black
-                    )
+                    shape = CircleShape,
+                    colors = chipColors,
                 )
                 FilterChip(
                     selected = state.cvtTempFormula == CvtTempFormula.Temp2,
                     onClick = { vm.setFormula(CvtTempFormula.Temp2) },
                     label = { Text(stringResource(R.string.screen_main_cvt_temp_chip_2)) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = AutoEmerald,
-                        selectedLabelColor = Color.Black
-                    )
+                    shape = CircleShape,
+                    colors = chipColors,
                 )
                 FilterChip(
                     selected = state.cvtTempFormula == CvtTempFormula.RawCount,
                     onClick = { vm.setFormula(CvtTempFormula.RawCount) },
                     label = { Text(stringResource(R.string.screen_main_cvt_temp_chip_3)) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = AutoEmerald,
-                        selectedLabelColor = Color.Black
-                    )
+                    shape = CircleShape,
+                    colors = chipColors,
                 )
             }
         }
@@ -1194,212 +1286,78 @@ private fun ControlsAndSettingsSection(
 
     // Connection & Speed Optimization
     Card(
-        colors = CardDefaults.cardColors(containerColor = AutoSurface),
-        shape = RoundedCornerShape(14.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, AutoBorder)
+        colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer),
+        shape = MaterialTheme.shapes.large,
+        border = BorderStroke(1.dp, colors.outlineVariant)
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
-                stringResource(R.string.screen_main_connection_opt_title),
+                text = stringResource(R.string.screen_main_connection_opt_title),
                 style = MaterialTheme.typography.titleMedium,
-                color = AutoTextPrimary,
-                fontWeight = FontWeight.Bold
+                color = colors.onSurface,
             )
 
-            // Fast Timing Switch
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        stringResource(R.string.screen_main_fast_timing_title),
-                        color = AutoTextPrimary,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        stringResource(R.string.screen_main_fast_timing_desc),
-                        color = AutoTextSecondary,
-                        fontSize = 12.sp
-                    )
-                }
-                Switch(
-                    checked = state.fastTimingDesired,
-                    onCheckedChange = { vm.setFastTimingDesired(it) },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = AutoCyan,
-                        checkedTrackColor = AutoCyan.copy(alpha = 0.3f)
-                    )
-                )
-            }
+            ExpressiveSettingSwitchRow(
+                title = stringResource(R.string.screen_main_fast_timing_title),
+                description = stringResource(R.string.screen_main_fast_timing_desc),
+                checked = state.fastTimingDesired,
+                onCheckedChange = vm::setFastTimingDesired,
+            )
+            ExpressiveSettingSwitchRow(
+                title = stringResource(R.string.screen_main_cache_atsh_title),
+                description = stringResource(R.string.screen_main_cache_atsh_desc),
+                checked = state.cacheAtshDesired,
+                onCheckedChange = vm::setCacheAtshDesired,
+            )
+            ExpressiveSettingSwitchRow(
+                title = stringResource(R.string.screen_main_can_filtering_title),
+                description = stringResource(R.string.screen_main_can_filtering_desc),
+                checked = state.canFilteringDesired,
+                onCheckedChange = vm::setCanFilteringDesired,
+            )
+            ExpressiveSettingSwitchRow(
+                title = stringResource(R.string.screen_main_elm_compression_title),
+                description = stringResource(R.string.screen_main_elm_compression_desc),
+                checked = state.elmCompressionDesired,
+                onCheckedChange = vm::setElmCompressionDesired,
+            )
+            ExpressiveSettingSwitchRow(
+                title = stringResource(R.string.screen_main_kline_optimization_title),
+                description = stringResource(R.string.screen_main_kline_optimization_desc),
+                checked = state.klineOptimizationDesired,
+                onCheckedChange = vm::setKlineOptimizationDesired,
+            )
+            ExpressiveSettingSwitchRow(
+                title = stringResource(R.string.screen_main_kline_long_messages_title),
+                description = stringResource(R.string.screen_main_kline_long_messages_desc),
+                checked = state.klineLongMessagesDesired,
+                onCheckedChange = vm::setKlineLongMessagesDesired,
+            )
 
-            // Cache ATSH Switch
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        stringResource(R.string.screen_main_cache_atsh_title),
-                        color = AutoTextPrimary,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        stringResource(R.string.screen_main_cache_atsh_desc),
-                        color = AutoTextSecondary,
-                        fontSize = 12.sp
-                    )
-                }
-                Switch(
-                    checked = state.cacheAtshDesired,
-                    onCheckedChange = { vm.setCacheAtshDesired(it) },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = AutoCyan,
-                        checkedTrackColor = AutoCyan.copy(alpha = 0.3f)
-                    )
-                )
-            }
-
-            // CAN Hardware Filtering Switch
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        stringResource(R.string.screen_main_can_filtering_title),
-                        color = AutoTextPrimary,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        stringResource(R.string.screen_main_can_filtering_desc),
-                        color = AutoTextSecondary,
-                        fontSize = 12.sp
-                    )
-                }
-                Switch(
-                    checked = state.canFilteringDesired,
-                    onCheckedChange = { vm.setCanFilteringDesired(it) },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = AutoCyan,
-                        checkedTrackColor = AutoCyan.copy(alpha = 0.3f)
-                    )
-                )
-            }
-
-            // ELM327 Data Compression Switch
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        stringResource(R.string.screen_main_elm_compression_title),
-                        color = AutoTextPrimary,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        stringResource(R.string.screen_main_elm_compression_desc),
-                        color = AutoTextSecondary,
-                        fontSize = 12.sp
-                    )
-                }
-                Switch(
-                    checked = state.elmCompressionDesired,
-                    onCheckedChange = { vm.setElmCompressionDesired(it) },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = AutoCyan,
-                        checkedTrackColor = AutoCyan.copy(alpha = 0.3f)
-                    )
-                )
-            }
-
-            // K-Line Optimization Switch
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        stringResource(R.string.screen_main_kline_optimization_title),
-                        color = AutoTextPrimary,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        stringResource(R.string.screen_main_kline_optimization_desc),
-                        color = AutoTextSecondary,
-                        fontSize = 12.sp
-                    )
-                }
-                Switch(
-                    checked = state.klineOptimizationDesired,
-                    onCheckedChange = { vm.setKlineOptimizationDesired(it) },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = AutoCyan,
-                        checkedTrackColor = AutoCyan.copy(alpha = 0.3f)
-                    )
-                )
-            }
-
-            // K-Line Long Messages Switch
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        stringResource(R.string.screen_main_kline_long_messages_title),
-                        color = AutoTextPrimary,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        stringResource(R.string.screen_main_kline_long_messages_desc),
-                        color = AutoTextSecondary,
-                        fontSize = 12.sp
-                    )
-                }
-                Switch(
-                    checked = state.klineLongMessagesDesired,
-                    onCheckedChange = { vm.setKlineLongMessagesDesired(it) },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = AutoCyan,
-                        checkedTrackColor = AutoCyan.copy(alpha = 0.3f)
-                    )
-                )
-            }
-
-            // Poll Interval Selection
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    stringResource(R.string.screen_main_poll_interval_title),
-                    color = AutoTextPrimary,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.sp
+                    text = stringResource(R.string.screen_main_poll_interval_title),
+                    color = colors.onSurface,
+                    style = MaterialTheme.typography.titleSmall,
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    listOf(
-                        500L to stringResource(R.string.screen_main_poll_interval_fast),
-                        1000L to stringResource(R.string.screen_main_poll_interval_normal),
-                        2000L to stringResource(R.string.screen_main_poll_interval_eco)
-                    ).forEach { (ms, label) ->
+                    val fastLabel = stringResource(R.string.screen_main_poll_interval_fast)
+                    val normalLabel = stringResource(R.string.screen_main_poll_interval_normal)
+                    val ecoLabel = stringResource(R.string.screen_main_poll_interval_eco)
+                    listOf(500L to fastLabel, 1000L to normalLabel, 2000L to ecoLabel).forEach { (ms, label) ->
                         FilterChip(
                             selected = state.pollIntervalMs == ms,
                             onClick = { vm.setPollIntervalMs(ms) },
-                            label = { Text(label, fontSize = 11.sp) },
+                            label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                            shape = CircleShape,
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = AutoCyan,
-                                selectedLabelColor = Color.Black,
-                                containerColor = AutoSurfaceCard,
-                                labelColor = AutoTextPrimary
+                                selectedContainerColor = colors.primary,
+                                selectedLabelColor = colors.onPrimary,
+                                containerColor = colors.surfaceContainerHigh,
+                                labelColor = colors.onSurface,
                             ),
                             modifier = Modifier.weight(1f)
                         )
@@ -1411,64 +1369,43 @@ private fun ControlsAndSettingsSection(
 
     // Floating Widget & Teyes Autostart Settings
     Card(
-        colors = CardDefaults.cardColors(containerColor = AutoSurface),
-        shape = RoundedCornerShape(14.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, AutoBorder)
+        colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer),
+        shape = MaterialTheme.shapes.large,
+        border = BorderStroke(1.dp, colors.outlineVariant)
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
-                stringResource(R.string.screen_main_teyes_settings_title),
+                text = stringResource(R.string.screen_main_teyes_settings_title),
                 style = MaterialTheme.typography.titleMedium,
-                color = AutoTextPrimary,
-                fontWeight = FontWeight.Bold
+                color = colors.onSurface,
             )
 
-            // Floating Overlay Switch
             val hasOverlayPermission = Settings.canDrawOverlays(ctx)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        stringResource(R.string.screen_main_floating_widget_title),
-                        color = AutoTextPrimary,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        stringResource(R.string.screen_main_floating_widget_label),
-                        color = AutoTextSecondary,
-                        fontSize = 12.sp
-                    )
-                }
-                Switch(
-                    checked = state.floatingOverlayDesired,
-                    onCheckedChange = { enabled ->
-                        if (enabled && !hasOverlayPermission) {
-                            requestOverlayPermission()
-                        } else {
-                            vm.setFloatingOverlayDesired(ctx, enabled)
-                        }
-                    },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = AutoCyan,
-                        checkedTrackColor = AutoCyan.copy(alpha = 0.3f)
-                    )
-                )
-            }
+            ExpressiveSettingSwitchRow(
+                title = stringResource(R.string.screen_main_floating_widget_title),
+                description = stringResource(R.string.screen_main_floating_widget_label),
+                checked = state.floatingOverlayDesired,
+                onCheckedChange = { enabled ->
+                    if (enabled && !hasOverlayPermission) {
+                        requestOverlayPermission()
+                    } else {
+                        vm.setFloatingOverlayDesired(ctx, enabled)
+                    }
+                },
+            )
 
             if (state.floatingOverlayDesired && !hasOverlayPermission) {
                 OutlinedButton(
                     onClick = requestOverlayPermission,
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = AutoAmber)
+                    shapes = ButtonDefaults.shapes(),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.tertiary),
+                    border = BorderStroke(1.dp, colors.tertiary),
                 ) {
                     Text(stringResource(R.string.screen_main_grant_overlay_permission))
                 }
             }
 
             if (state.floatingOverlayDesired) {
-                // Widget Size Slider & presets
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1477,28 +1414,26 @@ private fun ControlsAndSettingsSection(
                     ) {
                         Text(
                             text = stringResource(R.string.screen_main_widget_size_title),
-                            color = AutoTextPrimary,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 14.sp
+                            color = colors.onSurface,
+                            style = MaterialTheme.typography.titleSmall,
                         )
                         Text(
                             text = "${(state.overlayScale * 100).toInt()}%",
-                            color = AutoCyan,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
+                            color = colors.primary,
+                            style = MaterialTheme.typography.titleSmall,
                             fontFamily = FontFamily.Monospace
                         )
                     }
 
                     Slider(
                         value = state.overlayScale,
-                        onValueChange = { vm.setOverlayScale(it) },
+                        onValueChange = vm::setOverlayScale,
                         valueRange = 0.7f..1.5f,
                         steps = 7,
                         colors = SliderDefaults.colors(
-                            thumbColor = AutoCyan,
-                            activeTrackColor = AutoCyan,
-                            inactiveTrackColor = AutoSurfaceCard
+                            thumbColor = colors.primary,
+                            activeTrackColor = colors.primary,
+                            inactiveTrackColor = colors.surfaceContainerHighest,
                         ),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -1507,17 +1442,18 @@ private fun ControlsAndSettingsSection(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        listOf(0.75f to "75%", 1.0f to "100%", 1.25f to "125%", 1.5f to "150%").forEach { (sc, label) ->
-                            val isSelected = kotlin.math.abs(state.overlayScale - sc) < 0.05f
+                        OVERLAY_SCALE_PRESETS.forEach { (sc, label) ->
+                            val isSelected = abs(state.overlayScale - sc) < 0.05f
                             FilterChip(
                                 selected = isSelected,
                                 onClick = { vm.setOverlayScale(sc) },
-                                label = { Text(label, fontSize = 11.sp) },
+                                label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                                shape = CircleShape,
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = AutoCyan,
-                                    selectedLabelColor = Color.Black,
-                                    containerColor = AutoSurfaceCard,
-                                    labelColor = AutoTextPrimary
+                                    selectedContainerColor = colors.primary,
+                                    selectedLabelColor = colors.onPrimary,
+                                    containerColor = colors.surfaceContainerHigh,
+                                    labelColor = colors.onSurface,
                                 ),
                                 modifier = Modifier.weight(1f)
                             )
@@ -1525,7 +1461,6 @@ private fun ControlsAndSettingsSection(
                     }
                 }
 
-                // Widget Transparency Slider & presets
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1535,21 +1470,19 @@ private fun ControlsAndSettingsSection(
                         Column {
                             Text(
                                 text = stringResource(R.string.screen_main_widget_transparency_title),
-                                color = AutoTextPrimary,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 14.sp
+                                color = colors.onSurface,
+                                style = MaterialTheme.typography.titleSmall,
                             )
                             Text(
                                 text = stringResource(R.string.screen_main_widget_transparency_hint),
-                                color = AutoTextSecondary,
-                                fontSize = 11.sp
+                                color = colors.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall,
                             )
                         }
                         Text(
                             text = "${state.overlayTransparency}%",
-                            color = AutoCyan,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
+                            color = colors.primary,
+                            style = MaterialTheme.typography.titleSmall,
                             fontFamily = FontFamily.Monospace
                         )
                     }
@@ -1560,9 +1493,9 @@ private fun ControlsAndSettingsSection(
                         valueRange = 0f..100f,
                         steps = 9,
                         colors = SliderDefaults.colors(
-                            thumbColor = AutoCyan,
-                            activeTrackColor = AutoCyan,
-                            inactiveTrackColor = AutoSurfaceCard
+                            thumbColor = colors.primary,
+                            activeTrackColor = colors.primary,
+                            inactiveTrackColor = colors.surfaceContainerHighest,
                         ),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -1571,22 +1504,20 @@ private fun ControlsAndSettingsSection(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        listOf(
-                            0 to stringResource(R.string.screen_main_widget_transparency_solid),
-                            25 to "25%",
-                            50 to "50%",
-                            100 to stringResource(R.string.screen_main_widget_transparency_transparent)
-                        ).forEach { (tr, label) ->
-                            val isSelected = kotlin.math.abs(state.overlayTransparency - tr) <= 5
+                        val solidLabel = stringResource(R.string.screen_main_widget_transparency_solid)
+                        val transparentLabel = stringResource(R.string.screen_main_widget_transparency_transparent)
+                        listOf(0 to solidLabel, 25 to "25%", 50 to "50%", 100 to transparentLabel).forEach { (tr, label) ->
+                            val isSelected = abs(state.overlayTransparency - tr) <= 5
                             FilterChip(
                                 selected = isSelected,
                                 onClick = { vm.setOverlayTransparency(tr) },
-                                label = { Text(label, fontSize = 11.sp) },
+                                label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                                shape = CircleShape,
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = AutoCyan,
-                                    selectedLabelColor = Color.Black,
-                                    containerColor = AutoSurfaceCard,
-                                    labelColor = AutoTextPrimary
+                                    selectedContainerColor = colors.primary,
+                                    selectedLabelColor = colors.onPrimary,
+                                    containerColor = colors.surfaceContainerHigh,
+                                    labelColor = colors.onSurface,
                                 ),
                                 modifier = Modifier.weight(1f)
                             )
@@ -1595,196 +1526,67 @@ private fun ControlsAndSettingsSection(
                 }
             }
 
-            // Autostart on boot Switch
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        stringResource(R.string.screen_main_autostart_title),
-                        color = AutoTextPrimary,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        stringResource(R.string.screen_main_autostart_label),
-                        color = AutoTextSecondary,
-                        fontSize = 12.sp
-                    )
-                }
-                Switch(
-                    checked = state.autostartDesired,
-                    onCheckedChange = { vm.setAutostartDesired(it) },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = AutoEmerald,
-                        checkedTrackColor = AutoEmerald.copy(alpha = 0.3f)
-                    )
-                )
-            }
-
-            // Persistent Keep-Alive Service Switch
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        stringResource(R.string.screen_main_keep_alive_title),
-                        color = AutoTextPrimary,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        stringResource(R.string.screen_main_keep_alive_label),
-                        color = AutoTextSecondary,
-                        fontSize = 12.sp
-                    )
-                }
-                Switch(
-                    checked = state.keepAliveDesired,
-                    onCheckedChange = { vm.setKeepAliveDesired(it) },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = AutoEmerald,
-                        checkedTrackColor = AutoEmerald.copy(alpha = 0.3f)
-                    )
-                )
-            }
-
-            // Persistent Notification Switch
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        stringResource(R.string.screen_main_persistent_notification_title),
-                        color = AutoTextPrimary,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        stringResource(R.string.screen_main_persistent_notification_label),
-                        color = AutoTextSecondary,
-                        fontSize = 12.sp
-                    )
-                }
-                Switch(
-                    checked = state.persistentNotificationDesired,
-                    onCheckedChange = { vm.setPersistentNotificationDesired(it) },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = AutoEmerald,
-                        checkedTrackColor = AutoEmerald.copy(alpha = 0.3f)
-                    )
-                )
-            }
-
-            // Autoconnect Switch
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        stringResource(R.string.screen_main_autoconnect_title),
-                        color = AutoTextPrimary,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        stringResource(R.string.screen_main_autoconnect_label),
-                        color = AutoTextSecondary,
-                        fontSize = 12.sp
-                    )
-                }
-                Switch(
-                    checked = state.autoconnectDesired,
-                    onCheckedChange = { vm.setAutoconnectDesired(it) },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = AutoEmerald,
-                        checkedTrackColor = AutoEmerald.copy(alpha = 0.3f)
-                    )
-                )
-            }
-
-            // Auto-enable Bluetooth Switch
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        stringResource(R.string.screen_main_auto_enable_bt_title),
-                        color = AutoTextPrimary,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        stringResource(R.string.screen_main_auto_enable_bt_label),
-                        color = AutoTextSecondary,
-                        fontSize = 12.sp
-                    )
-                }
-                Switch(
-                    checked = state.autoEnableBluetoothDesired,
-                    onCheckedChange = { vm.setAutoEnableBluetoothDesired(it) },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = AutoCyan,
-                        checkedTrackColor = AutoCyan.copy(alpha = 0.3f)
-                    )
-                )
-            }
+            ExpressiveSettingSwitchRow(
+                title = stringResource(R.string.screen_main_autostart_title),
+                description = stringResource(R.string.screen_main_autostart_label),
+                checked = state.autostartDesired,
+                onCheckedChange = vm::setAutostartDesired,
+                accentColor = colors.secondary,
+            )
+            ExpressiveSettingSwitchRow(
+                title = stringResource(R.string.screen_main_keep_alive_title),
+                description = stringResource(R.string.screen_main_keep_alive_label),
+                checked = state.keepAliveDesired,
+                onCheckedChange = vm::setKeepAliveDesired,
+                accentColor = colors.secondary,
+            )
+            ExpressiveSettingSwitchRow(
+                title = stringResource(R.string.screen_main_persistent_notification_title),
+                description = stringResource(R.string.screen_main_persistent_notification_label),
+                checked = state.persistentNotificationDesired,
+                onCheckedChange = vm::setPersistentNotificationDesired,
+                accentColor = colors.secondary,
+            )
+            ExpressiveSettingSwitchRow(
+                title = stringResource(R.string.screen_main_autoconnect_title),
+                description = stringResource(R.string.screen_main_autoconnect_label),
+                checked = state.autoconnectDesired,
+                onCheckedChange = vm::setAutoconnectDesired,
+                accentColor = colors.secondary,
+            )
+            ExpressiveSettingSwitchRow(
+                title = stringResource(R.string.screen_main_auto_enable_bt_title),
+                description = stringResource(R.string.screen_main_auto_enable_bt_label),
+                checked = state.autoEnableBluetoothDesired,
+                onCheckedChange = vm::setAutoEnableBluetoothDesired,
+                accentColor = colors.primary,
+            )
         }
     }
 
     // Widget Demo Mode Card
     Card(
-        colors = CardDefaults.cardColors(containerColor = AutoSurface),
-        shape = RoundedCornerShape(14.dp),
-        border = androidx.compose.foundation.BorderStroke(
-            1.dp,
-            if (state.isDemoMode) AutoCyan else AutoBorder
-        )
+        colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer),
+        shape = MaterialTheme.shapes.large,
+        border = BorderStroke(1.dp, if (state.isDemoMode) colors.primary else colors.outlineVariant)
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        stringResource(R.string.screen_main_demo_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = AutoTextPrimary,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        stringResource(R.string.screen_main_demo_desc),
-                        color = AutoTextSecondary,
-                        fontSize = 12.sp
-                    )
-                }
-
-                Switch(
-                    checked = state.isDemoMode,
-                    onCheckedChange = { active ->
-                        val hasOverlayPermission = Settings.canDrawOverlays(ctx)
-                        if (active) {
-                            if (!hasOverlayPermission) {
-                                requestOverlayPermission()
-                            }
-                            vm.startDemoMode(ctx, cycle = true)
-                        } else {
-                            vm.stopDemoMode(ctx)
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            ExpressiveSettingSwitchRow(
+                title = stringResource(R.string.screen_main_demo_title),
+                description = stringResource(R.string.screen_main_demo_desc),
+                checked = state.isDemoMode,
+                onCheckedChange = { active ->
+                    val hasOverlayPermission = Settings.canDrawOverlays(ctx)
+                    if (active) {
+                        if (!hasOverlayPermission) {
+                            requestOverlayPermission()
                         }
-                    },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = AutoCyan,
-                        checkedTrackColor = AutoCyan.copy(alpha = 0.3f)
-                    )
-                )
-            }
+                        vm.startDemoMode(ctx, cycle = true)
+                    } else {
+                        vm.stopDemoMode(ctx)
+                    }
+                },
+            )
 
             if (state.isDemoMode) {
                 Row(
@@ -1796,35 +1598,36 @@ private fun ControlsAndSettingsSection(
                         selected = state.demoCycleActive,
                         onClick = { vm.setDemoCycle(ctx) },
                         label = { Text(stringResource(R.string.screen_main_demo_cycle)) },
+                        shape = CircleShape,
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = AutoCyan,
-                            selectedLabelColor = Color.Black,
-                            containerColor = AutoSurfaceCard,
-                            labelColor = AutoTextPrimary
+                            selectedLabelColor = colors.onPrimary,
+                            containerColor = colors.surfaceContainerHigh,
+                            labelColor = colors.onSurface,
                         )
                     )
-
                     FilterChip(
                         selected = !state.demoCycleActive && state.demoPresetTemp == 40.0,
                         onClick = { vm.setDemoPresetTemp(ctx, 40.0) },
                         label = { Text(stringResource(R.string.screen_main_demo_preset_cold)) },
+                        shape = CircleShape,
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = Color(0xFF38BDF8),
-                            selectedLabelColor = Color.Black,
-                            containerColor = AutoSurfaceCard,
-                            labelColor = AutoTextPrimary
+                            selectedContainerColor = AutoCyan,
+                            selectedLabelColor = colors.onPrimary,
+                            containerColor = colors.surfaceContainerHigh,
+                            labelColor = colors.onSurface,
                         )
                     )
-
                     FilterChip(
                         selected = !state.demoCycleActive && state.demoPresetTemp == 75.0,
                         onClick = { vm.setDemoPresetTemp(ctx, 75.0) },
                         label = { Text(stringResource(R.string.screen_main_demo_preset_normal)) },
+                        shape = CircleShape,
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = Color(0xFF22C55E),
-                            selectedLabelColor = Color.Black,
-                            containerColor = AutoSurfaceCard,
-                            labelColor = AutoTextPrimary
+                            selectedContainerColor = AutoEmerald,
+                            selectedLabelColor = colors.onSecondary,
+                            containerColor = colors.surfaceContainerHigh,
+                            labelColor = colors.onSurface,
                         )
                     )
                 }
@@ -1838,23 +1641,24 @@ private fun ControlsAndSettingsSection(
                         selected = !state.demoCycleActive && state.demoPresetTemp == 94.0,
                         onClick = { vm.setDemoPresetTemp(ctx, 94.0) },
                         label = { Text(stringResource(R.string.screen_main_demo_preset_warm)) },
+                        shape = CircleShape,
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = Color(0xFFF59E0B),
-                            selectedLabelColor = Color.Black,
-                            containerColor = AutoSurfaceCard,
-                            labelColor = AutoTextPrimary
+                            selectedContainerColor = AutoAmber,
+                            selectedLabelColor = colors.onTertiary,
+                            containerColor = colors.surfaceContainerHigh,
+                            labelColor = colors.onSurface,
                         )
                     )
-
                     FilterChip(
                         selected = !state.demoCycleActive && state.demoPresetTemp == 106.0,
                         onClick = { vm.setDemoPresetTemp(ctx, 106.0) },
                         label = { Text(stringResource(R.string.screen_main_demo_preset_hot)) },
+                        shape = CircleShape,
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = Color(0xFFEF4444),
+                            selectedContainerColor = AutoRed,
                             selectedLabelColor = Color.White,
-                            containerColor = AutoSurfaceCard,
-                            labelColor = AutoTextPrimary
+                            containerColor = colors.surfaceContainerHigh,
+                            labelColor = colors.onSurface,
                         )
                     )
                 }
@@ -1864,16 +1668,15 @@ private fun ControlsAndSettingsSection(
 
     // Oil Degradation (PID 2110)
     Card(
-        colors = CardDefaults.cardColors(containerColor = AutoSurface),
-        shape = RoundedCornerShape(14.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, AutoBorder)
+        colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer),
+        shape = MaterialTheme.shapes.large,
+        border = BorderStroke(1.dp, colors.outlineVariant)
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
-                stringResource(R.string.screen_main_oil_title),
+                text = stringResource(R.string.screen_main_oil_title),
                 style = MaterialTheme.typography.titleMedium,
-                color = AutoTextPrimary,
-                fontWeight = FontWeight.Bold
+                color = colors.onSurface,
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1883,10 +1686,18 @@ private fun ControlsAndSettingsSection(
                 Button(
                     enabled = state.isConnected,
                     onClick = { vm.readOilDegradationOnce(ctx) },
-                    colors = ButtonDefaults.buttonColors(containerColor = AutoCyan),
-                    shape = RoundedCornerShape(8.dp)
+                    shapes = ButtonDefaults.shapes(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.primary,
+                        contentColor = colors.onPrimary,
+                        disabledContainerColor = colors.surfaceContainerHigh,
+                        disabledContentColor = colors.onSurfaceVariant,
+                    ),
                 ) {
-                    Text(stringResource(R.string.screen_main_oil_button_read), color = Color.Black)
+                    Text(
+                        text = stringResource(R.string.screen_main_oil_button_read),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
                 }
 
                 Column(horizontalAlignment = Alignment.End) {
@@ -1894,9 +1705,8 @@ private fun ControlsAndSettingsSection(
                         Text(
                             text = state.oilDegradation?.let { "$it degr" }
                                 ?: stringResource(R.string.screen_main_oil_no_data),
-                            color = AutoTextPrimary,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
+                            color = colors.onSurface,
+                            style = MaterialTheme.typography.titleMedium,
                             fontFamily = FontFamily.Monospace
                         )
                         if (state.oilDegradation != null) {
@@ -1906,7 +1716,7 @@ private fun ControlsAndSettingsSection(
                             Text(
                                 text = diffText,
                                 color = diffColor,
-                                fontSize = 16.sp,
+                                style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = FontFamily.Monospace
                             )
@@ -1915,8 +1725,8 @@ private fun ControlsAndSettingsSection(
                     if (state.oilDegradation != null) {
                         Text(
                             text = "${stringResource(R.string.screen_main_oil_weekly_subtitle)} +${state.oilDegradationWeeklyDiff ?: 0}",
-                            color = AutoTextSecondary,
-                            fontSize = 11.sp
+                            color = colors.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
                         )
                     }
                 }
@@ -1926,21 +1736,20 @@ private fun ControlsAndSettingsSection(
 
     // Diagnostic Log Card
     Card(
-        colors = CardDefaults.cardColors(containerColor = AutoSurface),
-        shape = RoundedCornerShape(14.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, AutoBorder)
+        colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer),
+        shape = MaterialTheme.shapes.large,
+        border = BorderStroke(1.dp, colors.outlineVariant)
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    stringResource(R.string.screen_main_journal_title),
+                    text = stringResource(R.string.screen_main_journal_title),
                     style = MaterialTheme.typography.titleMedium,
-                    color = AutoTextPrimary,
-                    fontWeight = FontWeight.Bold
+                    color = colors.onSurface,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
@@ -1948,21 +1757,26 @@ private fun ControlsAndSettingsSection(
                             val logText = state.logEntries.joinToString("\n")
                             if (logText.isNotEmpty()) {
                                 val clipboard = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                clipboard?.setPrimaryClip(ClipData.newPlainText(ctx.getString(R.string.screen_main_journal_clipboard_label), logText))
+                                clipboard?.setPrimaryClip(
+                                    ClipData.newPlainText(
+                                        ctx.getString(R.string.screen_main_journal_clipboard_label),
+                                        logText
+                                    )
+                                )
                             }
                         },
                         enabled = state.logEntries.isNotEmpty(),
-                        shape = RoundedCornerShape(8.dp)
+                        shapes = ButtonDefaults.shapes(),
                     ) {
-                        Text(stringResource(R.string.screen_main_journal_button_copy), color = AutoCyan)
+                        Text(stringResource(R.string.screen_main_journal_button_copy), color = colors.primary)
                     }
 
                     OutlinedButton(
                         onClick = vm::clearLogPublic,
                         enabled = state.logEntries.isNotEmpty(),
-                        shape = RoundedCornerShape(8.dp)
+                        shapes = ButtonDefaults.shapes(),
                     ) {
-                        Text(stringResource(R.string.screen_main_journal_button_clear), color = AutoTextSecondary)
+                        Text(stringResource(R.string.screen_main_journal_button_clear), color = colors.onSurfaceVariant)
                     }
                 }
             }
@@ -1971,17 +1785,20 @@ private fun ControlsAndSettingsSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 200.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(AutoBackground)
-                    .padding(8.dp),
+                    .clip(MaterialTheme.shapes.small)
+                    .background(colors.surfaceContainerLowest)
+                    .padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                items(state.logEntries) { entry ->
+                itemsIndexed(
+                    items = state.logEntries,
+                    key = { index, entry -> "$index:$entry" },
+                ) { _, entry ->
                     Text(
                         text = entry,
                         style = MaterialTheme.typography.bodySmall,
                         fontFamily = FontFamily.Monospace,
-                        color = AutoTextSecondary,
+                        color = colors.onSurfaceVariant,
                         fontSize = 11.sp
                     )
                 }
@@ -1989,10 +1806,10 @@ private fun ControlsAndSettingsSection(
         }
     }
 
-    // GitHub Link Footer
     GitHubFooter()
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun GitHubFooter(modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
@@ -2015,15 +1832,15 @@ private fun GitHubFooter(modifier: Modifier = Modifier) {
                     ctx.startActivity(intent)
                 } catch (_: Exception) {
                 }
-            }
+            },
+            shapes = ButtonDefaults.shapes(),
         ) {
             Text(
                 text = stringResource(R.string.screen_main_github_link),
-                color = AutoCyan,
-                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.labelLarge,
                 textDecoration = TextDecoration.Underline
             )
         }
     }
 }
-
